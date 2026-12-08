@@ -1,0 +1,157 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: git
+  labels:
+    app.kubernetes.io/name: git
+spec:
+  replicas: 1
+  # One writer on the HDD at a time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: git
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git
+    spec:
+      automountServiceAccountToken: false
+      # Both images start as root: sshd switches to the git user per login,
+      # and the gitweb image starts fcgiwrap through OpenRC before nginx.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: setup
+          image: rockstorm/git-server:2.56-b1
+          command:
+            - sh
+            - -ec
+            - |
+              # Refuse to start unless the HDD is mounted: otherwise pushes
+              # would land on the SD card under the empty mount point.
+              grep " /srv/hdd1 " /proc/self/mountinfo | grep -q " - exfat " \
+                || { echo "/srv/hdd1 is not the exFAT HDD; is the disk plugged in?" >&2; exit 1; }
+              mkdir -p /srv/hdd1/git
+              # SSH host key, made once and kept on the volume so clients
+              # don't see a new key after every restart or image bump.
+              [ -f /host-keys/ssh_host_ed25519_key ] \
+                || ssh-keygen -q -t ed25519 -N "" -C git.gaitovrat.dev -f /host-keys/ssh_host_ed25519_key
+          volumeMounts:
+            - name: hdd1
+              mountPath: /srv/hdd1
+            - name: host-keys
+              mountPath: /host-keys
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+      containers:
+        # Push and pull over SSH; the login shell is git-shell, so a key only
+        # gets git commands (plus `git-init`, `ls`, `mkdir`, `rm` and `vi` from
+        # the image's git-shell-commands, to manage repos).
+        - name: git-server
+          image: rockstorm/git-server:2.56-b1
+          # Log to stderr (`kubectl logs`); sshd must stay in the foreground.
+          args: [/usr/sbin/sshd, -D, -e]
+          env:
+            # Keys are fetched once at pod start; restart the pod after
+            # adding a key on GitHub.
+            - name: SSH_AUTHORIZED_KEYS_URL
+              value: https://github.com/gaitovrat.keys
+            - name: SSH_AUTH_METHODS
+              value: publickey
+            - name: SSH_HOST_KEYS_PATH
+              value: /host-keys
+            # Skip the image's start-up chown/chmod of every repo: exFAT
+            # ownership and modes come from the mount options (uid 1000, the
+            # image's git user), and the walk would spin up the disk.
+            - name: GIT_REPOSITORIES_PATH
+              value: ""
+            # ~git/git → /srv/hdd1/git, so URLs are short: <host>:git/<repo>.git
+            - name: REPOSITORIES_HOME_LINK
+              value: /srv/hdd1/git
+          ports:
+            - name: ssh
+              containerPort: 22
+          # TCP only, so probes never touch the disk and it can spin down.
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: ssh
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              # git pack-objects on a large clone or push.
+              memory: 384Mi
+          volumeMounts:
+            - name: hdd1
+              mountPath: /srv/hdd1
+              # Picks up the disk if it's re-plugged while the pod runs.
+              mountPropagation: HostToContainer
+            - name: host-keys
+              mountPath: /host-keys
+              readOnly: true
+            - name: config
+              mountPath: /etc/ssh/sshd_config.d/10-homelab.conf
+              subPath: 10-homelab.conf
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+        # gitweb (git's own web UI), read-only. The image's nginx also routes
+        # <repo>.git/ to git-http-backend under /srv/git, which doesn't exist
+        # here, so there are no HTTP clones: SSH only.
+        - name: gitweb
+          image: rockstorm/gitweb:2.54-b1
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: hdd1
+              mountPath: /srv/hdd1
+              readOnly: true
+              mountPropagation: HostToContainer
+            - name: config
+              mountPath: /etc/gitweb.conf
+              subPath: gitweb.conf
+              readOnly: true
+            - name: config
+              mountPath: /etc/gitconfig
+              subPath: gitconfig
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: config
+          configMap:
+            name: git-config
+        - name: host-keys
+          persistentVolumeClaim:
+            claimName: git-host-keys
+        - name: hdd1
+          hostPath:
+            path: /mnt/disks/hdd1
+            type: Directory

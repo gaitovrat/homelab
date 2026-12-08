@@ -1,0 +1,22 @@
+# Self-hosted git, storage only: push/pull over SSH (port 2222, tailnet and
+# LAN) and gitweb at https://git.gaitovrat.dev, behind Cloudflare Access.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/gaitovrat/homelab.git
+    targetRevision: main
+    path: manifests/git
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: git
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

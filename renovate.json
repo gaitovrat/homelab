@@ -22,6 +22,12 @@
       "automerge": true
     },
     {
+      "description": "rockstorm/git-server and rockstorm/gitweb: immutable tags are <git major>.<git minor>-b<build>; the plain X.Y and latest tags move",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["rockstorm/git-server", "rockstorm/gitweb"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)-b(?<patch>\\d+)$"
+    },
+    {
       "description": "0.x versions: a minor bump can be breaking, so keep those for review",
       "matchUpdateTypes": ["minor"],
       "matchCurrentVersion": "/^v?0\\./",

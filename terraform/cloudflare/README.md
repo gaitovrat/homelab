@@ -27,11 +27,11 @@ Credentials are the repo's Actions secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_A
 
 ## Access
 
-Cloudflare Access ([`access.tf`](access.tf)) puts a login in front of `argocd`, `files`, `stats` and `test`:
+Cloudflare Access ([`access.tf`](access.tf)) puts a login in front of `argocd`, `files`, `git`, `stats` and `test`:
 
 | App | Who |
 |---|---|
-| `argocd.gaitovrat.dev`, `stats.gaitovrat.dev`, `test.gaitovrat.dev` | you, signing in with GitHub (sent straight to GitHub) |
+| `argocd.gaitovrat.dev`, `git.gaitovrat.dev`, `stats.gaitovrat.dev`, `test.gaitovrat.dev` | you, signing in with GitHub (sent straight to GitHub) |
 | `files.gaitovrat.dev` | you with GitHub, and the allowed emails with a one-time PIN by email |
 | `gaitovrat.dev` (landing page) | anyone, no login: it only links to the apps above |
 

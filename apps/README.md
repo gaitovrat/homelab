@@ -27,6 +27,35 @@ Argo CD Applications, one file per component. The root app ([`root.yaml`](root.y
 - **Security:** FileBrowser trusts that header blindly. Through the tunnel, Cloudflare Access sets it; but anyone on the home LAN can reach Traefik directly with `Host: files.gaitovrat.dev` and a forged header, and become admin.
 - **Disk missing:** the pod won't start unless `/srv/hdd1` is the exFAT HDD, so uploads never land on the SD card under an empty mount point.
 
+## Git
+
+[`git.yaml`](git.yaml) → [`manifests/git`](../manifests/git): plain git as storage, nothing else (no CI, no issues, no accounts). One pod, a few tens of MB of RAM when idle:
+
+- **Push and pull over SSH:** OpenSSH with `git-shell` as the login shell ([`rockstorm/git-server`](https://github.com/rockstorm101/git-server-docker)). Port 2222 on the node through k3s ServiceLB, so it answers on the tailnet (`k3s-01.tailbc9346.ts.net`) and the home LAN (`k3s-01.local`), not through the Cloudflare Tunnel. User `git`, key only: the authorized keys are https://github.com/gaitovrat.keys, fetched at pod start (restart the pod after adding a key on GitHub). The host key (ed25519) is made on first start and kept on a `local-path` volume.
+- **Repos:** bare repos on the USB HDD at `/mnt/disks/hdd1/git`, linked as `~/git` for the git user. exFAT works for bare repos (git detects no symlinks, no file modes, case-insensitive names), but two refs differing only in case collide. FileBrowser shows the folder too: handy for a look, but anyone with FileBrowser access can change it.
+- **Browse:** gitweb (git's built-in web UI, [`rockstorm/gitweb`](https://github.com/rockstorm101/gitweb-docker)) at https://git.gaitovrat.dev, read-only, behind Cloudflare Access (you only). No HTTP clones.
+
+Client setup, once, in `~/.ssh/config`:
+
+```
+Host homelab-git
+  HostName k3s-01.tailbc9346.ts.net   # or k3s-01.local at home
+  Port 2222
+  User git
+```
+
+Then:
+
+```sh
+ssh homelab-git git-init --bare git/notes.git      # new repo
+git remote add homelab homelab-git:git/notes.git   # existing local repo
+git push homelab main
+git clone homelab-git:git/notes.git
+ssh homelab-git                                    # git-shell: help, ls, mkdir, rm, git-init
+```
+
+gitweb shows a repo's description from its `description` file; `ssh homelab-git` then `vi git/notes.git/description` to set it.
+
 ## Monitoring
 
 Everything in the `monitoring` namespace, about 300 MB of RAM in all:

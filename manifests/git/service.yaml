@@ -1,0 +1,45 @@
+# SSH on port 2222 of the node through k3s ServiceLB: reachable over Tailscale
+# (k3s-01.tailbc9346.ts.net) and on the home LAN (k3s-01.local). Not through
+# the Cloudflare Tunnel. Key-only login.
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-ssh
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: git
+  ports:
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitweb
+spec:
+  selector:
+    app.kubernetes.io/name: git
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Through the tunnel: Cloudflare Access (git app, owner only) → cloudflared → Traefik.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gitweb
+spec:
+  rules:
+    - host: git.gaitovrat.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gitweb
+                port:
+                  name: http

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: git-config
+data:
+  # sshd reads /etc/ssh/sshd_config.d/*.conf before the main config, and the
+  # first value of an option wins, so these override the image's defaults.
+  10-homelab.conf: |
+    PermitRootLogin no
+    AllowUsers git
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    PubkeyAuthentication yes
+  # gitweb: read-only browsing of the same repos.
+  gitweb.conf: |
+    our $projectroot = "/srv/hdd1/git";
+    our $site_name = "git.gaitovrat.dev";
+    # Shown on each repo's summary page as its clone URL.
+    our @git_base_url_list = ("ssh://git\@k3s-01.tailbc9346.ts.net:2222/~/git");
+    # Every repo belongs to the git user (exFAT shows all files as uid 1000).
+    our $omit_owner = 1;
+  # fcgiwrap runs gitweb as its own user, not the repos' owner (uid 1000), so
+  # git would refuse the repos as "dubious ownership". Read-only container.
+  gitconfig: |
+    [safe]
+      directory = *

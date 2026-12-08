@@ -69,6 +69,10 @@ locals {
       name           = "FileBrowser"
       allowed_emails = true
     }
+    git = {
+      name           = "Git (gitweb)"
+      allowed_emails = false
+    }
     stats = {
       name           = "Grafana"
       allowed_emails = false

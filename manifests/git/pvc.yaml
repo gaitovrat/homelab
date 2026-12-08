@@ -1,0 +1,12 @@
+# SSH host key (SD card via local-path). Not on the HDD: FileBrowser serves
+# the whole disk.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: git-host-keys
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 16Mi
